@@ -1,8 +1,6 @@
 # plugkit
 
-## In the release path
-
-This tool has one job on the [release path](https://codebyben.dev/path): Read what the tool actually returns. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are scripted. No live model was scored. Run the sample from this checkout with `node --experimental-strip-types scripts/classify-cutover.mjs`. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
+This tool has one job on the [release path](https://codebyben.dev/path): Read what the tool actually returns. The sample reads one classifier result for the title Documentation for crash recovery during a rolling cutover. The classifier sees the word crash first and returns `kind bug`. A person should read that result before routing it. The classifier is a keyword heuristic, not a model. The public demo is read-only. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are scripted. No live model was scored. Run the sample from this checkout with `node --experimental-strip-types scripts/classify-cutover.mjs`. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
 
 [![ci](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml/badge.svg)](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml)
 
@@ -44,7 +42,7 @@ Details and the rejected alternatives are in [docs/ARCHITECTURE.md](docs/ARCHITE
 
 ## Quickstart
 
-Node 22 and pnpm 10. The packages are not published to npm yet. Clone this repository, then install and run from that checkout. The catalog sample command `node --experimental-strip-types scripts/classify-cutover.mjs` needs the same checkout.
+Node 22 and pnpm 10. The workspace packages are unpublished. The public npm name `plugkit` belongs to another project. Clone this repository, then install and run from that checkout. The catalog sample command `node --experimental-strip-types scripts/classify-cutover.mjs` needs the same checkout.
 
 ```bash
 git clone https://github.com/codebyben001/plugkit.git
@@ -97,7 +95,7 @@ A plain object return is checked against the output schema and sent as text plus
 
 ### Scaffold and inspect
 
-Until the packages are on npm, point the scaffolder at this checkout:
+Point the scaffolder at this checkout:
 
 ```bash
 pnpm --filter create-plugkit build
@@ -169,7 +167,7 @@ Logs and traces are enabled at a sampling rate of 1 because this demo is low tra
 
 ## Roadmap
 
-- Publish `@plugkit/core`, `@plugkit/testing`, and `create-plugkit` to npm. The scaffolder's default dependency is `^0.1.0` and will not install until then.
+- The workspace packages stay unpublished. The public npm name `plugkit` belongs to another project. The scaffolder's default dependency is `^0.1.0` and will not install from npm. Use `--core` against this checkout.
 - Optional Durable Object sessions for a server-sent event stream that outlives one request.
 - An OAuth authorization server, separate from the resource-server verifier that exists now.
 - A D1 audit log for tool calls, off by default.
