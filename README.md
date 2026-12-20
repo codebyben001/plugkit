@@ -2,7 +2,7 @@
 
 ## In the release path
 
-On the [release path](https://codebyben.dev/path), PlugKit has one job: read what the tool actually returns. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are scripted, and no live model was scored. Run the sample from this checkout with `node --experimental-strip-types scripts/classify-cutover.mjs`. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
+This tool has one job on the [release path](https://codebyben.dev/path): Read what the tool actually returns. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are scripted. No live model was scored. Run the sample from this checkout with `node --experimental-strip-types scripts/classify-cutover.mjs`. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
 
 [![ci](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml/badge.svg)](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml)
 
