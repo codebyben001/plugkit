@@ -1,12 +1,37 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleRequest, type DemoEnv } from "./app.js";
+import { CUTOVER_TITLE, GUIDE_MARKDOWN } from "./fixtures.js";
 import { PLAYGROUND_SCRIPT, renderHome } from "./page.js";
 
 const ctx = { waitUntil() {} };
 
+const mcpHeaders = {
+  "content-type": "application/json",
+  accept: "application/json, text/event-stream",
+  "mcp-protocol-version": "2025-06-18",
+};
+
 async function send(path: string, init?: RequestInit, env: DemoEnv = {}) {
   return handleRequest(new Request(`https://plugkit.codebyben.dev${path}`, init), env, ctx);
 }
+
+async function rpc(id: number, method: string, params?: unknown) {
+  return send("/mcp", {
+    method: "POST",
+    headers: mcpHeaders,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id,
+      method,
+      ...(params !== undefined ? { params } : {}),
+    }),
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("demo worker", () => {
   it("serves the landing page with the brand, footer, and a safe script", async () => {
@@ -17,6 +42,12 @@ describe("demo worker", () => {
     expect(html).toContain("https://codebyben.dev");
     expect(html).toContain("https://github.com/codebyben001/plugkit");
     expect(html).toContain("https://plugkit.codebyben.dev/mcp");
+    expect(html).toContain("https://codebyben.dev/plugin");
+    expect(html).toContain("The public input contract has changed");
+    expect(html).toContain("crash before documentation");
+    expect(html).toContain("Do not send that work to this demo");
+    expect(html).not.toContain('id="args"');
+    expect(html).not.toContain("<textarea");
     expect(response.headers.get("content-security-policy")).toContain("script-src 'self'");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     const script = await send("/playground.js");
@@ -26,11 +57,15 @@ describe("demo worker", () => {
     expect(source).not.toContain("eval(");
     expect(source).not.toContain("document.write");
     expect(source).toContain("if (id !== null && id !== undefined) message.id = id");
+    expect(source).toContain('fixture: "cutover"');
+    expect(source).toContain('fixture: "guide"');
     expect(renderHome()).toContain('src="/playground.js"');
     expect(renderHome()).toContain("min-height: 44px");
   });
 
-  it("speaks MCP and refuses a private fetch", async () => {
+  it("speaks MCP, lists named fixtures, and keeps GET 405", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
     const init = await send("/mcp", {
       method: "POST",
       headers: {
@@ -49,75 +84,150 @@ describe("demo worker", () => {
       }),
     });
     expect(init.status).toBe(200);
-    const list = await send("/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-    });
-    const names = (
-      (await list.json()) as { result: { tools: { name: string }[] } }
-    ).result.tools.map((tool) => tool.name);
-    expect(names).toEqual(["classify_issue", "outline_markdown", "fetch_markdown"]);
+    const initialized = (await init.json()) as { result: { protocolVersion: string } };
+    expect(initialized.result.protocolVersion).toBe("2025-06-18");
 
-    const blocked = await send("/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: {
-          name: "fetch_markdown",
-          arguments: { url: "http://169.254.169.254/latest/meta-data" },
-        },
-      }),
+    const list = await rpc(2, "tools/list");
+    const tools = (
+      (await list.json()) as {
+        result: { tools: { name: string; inputSchema: Record<string, unknown> }[] };
+      }
+    ).result.tools;
+    expect(tools.map((tool) => tool.name)).toEqual(["classify_issue", "outline_markdown"]);
+    expect(tools[0]?.inputSchema).toMatchObject({
+      type: "object",
+      required: ["fixture"],
+      additionalProperties: false,
+      properties: { fixture: { enum: ["cutover"] } },
     });
-    const body = (await blocked.json()) as {
-      result: { isError: boolean; content: { text: string }[] };
+    expect(tools[1]?.inputSchema).toMatchObject({
+      type: "object",
+      required: ["fixture"],
+      additionalProperties: false,
+      properties: { fixture: { enum: ["guide"] } },
+    });
+
+    const classified = await rpc(3, "tools/call", {
+      name: "classify_issue",
+      arguments: { fixture: "cutover" },
+    });
+    const classifiedBody = (await classified.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: { kind: string; rationale: string[] };
+      };
     };
-    expect(body.result.isError).toBe(true);
-    expect(body.result.content[0]?.text).toBe("URL is not allowed");
-    expect(JSON.stringify(body)).not.toContain("meta-data");
+    expect(classifiedBody.result.isError).toBe(false);
+    expect(classifiedBody.result.structuredContent.kind).toBe("bug");
+    expect(classifiedBody.result.structuredContent.rationale.join(" ")).toContain("crash");
+    expect(CUTOVER_TITLE).toContain("crash");
+
+    const outlined = await rpc(4, "tools/call", {
+      name: "outline_markdown",
+      arguments: { fixture: "guide" },
+    });
+    const outlinedBody = (await outlined.json()) as {
+      result: { isError: boolean; structuredContent: { headings: { text: string }[] } };
+    };
+    expect(outlinedBody.result.isError).toBe(false);
+    expect(outlinedBody.result.structuredContent.headings.map((heading) => heading.text)).toEqual([
+      "plugkit public demo",
+      "classify_issue",
+      "outline_markdown",
+      "Limits",
+    ]);
+
+    const guide = await rpc(5, "resources/read", { uri: "plugkit://guide" });
+    const guideBody = (await guide.json()) as { result: { contents: { text: string }[] } };
+    expect(guideBody.result.contents[0]?.text).toBe(GUIDE_MARKDOWN);
+
+    const get = await send("/mcp", { method: "GET" });
+    expect(get.status).toBe(405);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-fixture calls and former free-text arguments", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const cases = [
+      { name: "classify_issue", arguments: { fixture: "other" } },
+      { name: "classify_issue", arguments: { title: CUTOVER_TITLE, body: "documentation" } },
+      { name: "classify_issue", arguments: { fixture: "cutover", title: CUTOVER_TITLE } },
+      { name: "outline_markdown", arguments: { markdown: GUIDE_MARKDOWN } },
+      { name: "outline_markdown", arguments: { fixture: "guide", markdown: "# extra" } },
+      { name: "fetch_markdown", arguments: { url: "https://example.com/" } },
+    ];
+
+    for (const [index, params] of cases.entries()) {
+      const response = await rpc(10 + index, "tools/call", params);
+      const body = (await response.json()) as {
+        result?: { isError?: boolean };
+        error?: { message: string };
+      };
+      if (params.name === "fetch_markdown") {
+        expect(body.error?.message).toMatch(/unknown tool/i);
+      } else {
+        expect(body.result?.isError).toBe(true);
+      }
+    }
+
+    const prompts = await rpc(20, "prompts/list");
+    const listed = (await prompts.json()) as {
+      result: { prompts: { name: string; arguments: { name: string }[] }[] };
+    };
+    expect(listed.result.prompts).toEqual([
+      expect.objectContaining({ name: "triage", arguments: [] }),
+    ]);
+
+    const formerPrompt = await rpc(21, "prompts/get", {
+      name: "triage",
+      arguments: { title: CUTOVER_TITLE, body: "documentation" },
+    });
+    const formerPromptBody = (await formerPrompt.json()) as { error: { message: string } };
+    expect(formerPromptBody.error.message).toMatch(/Invalid input/);
+
+    const prompt = await rpc(22, "prompts/get", { name: "triage" });
+    const promptBody = (await prompt.json()) as {
+      result: { messages: { content: { text: string } }[] };
+    };
+    expect(promptBody.result.messages[0]?.content.text).toContain("fixture cutover");
+    expect(promptBody.result.messages[0]?.content.text).toContain(CUTOVER_TITLE);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("classifies without calling a network and publishes a manifest", async () => {
-    const response = await send("/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2025-06-18",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 4,
-        method: "tools/call",
-        params: {
-          name: "classify_issue",
-          arguments: { title: "CVE-2026-0001 in the session cookie", body: "vulnerability" },
-        },
-      }),
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await rpc(4, "tools/call", {
+      name: "classify_issue",
+      arguments: { fixture: "cutover" },
     });
     const payload = (await response.json()) as {
-      result: { structuredContent: { priority: string } };
+      result: { structuredContent: { priority: string; kind: string } };
     };
-    expect(payload.result.structuredContent.priority).toBe("p0");
+    expect(payload.result.structuredContent.priority).toBe("p2");
+    expect(payload.result.structuredContent.kind).toBe("bug");
     const manifest = await send("/manifest");
     expect(manifest.status).toBe(200);
-    expect(await manifest.json()).toMatchObject({
+    const published = (await manifest.json()) as {
+      name: string;
+      description: string;
+      tools: { name: string }[];
+      transport: { endpoint: string; session: string };
+    };
+    expect(published).toMatchObject({
       name: "plugkit",
       transport: { endpoint: "/mcp", session: "stateless" },
     });
+    expect(published.description).toContain("public input contract has changed");
+    expect(published.tools.map((tool) => tool.name)).toEqual([
+      "classify_issue",
+      "outline_markdown",
+    ]);
     expect((await send("/health")).status).toBe(200);
     expect((await send("/missing")).status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("uses the edge rate limit binding and ignores a spoofed forwarding header", async () => {
