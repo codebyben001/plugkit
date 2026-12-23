@@ -106,9 +106,9 @@ export function renderHome(): string {
         <button id="run" type="button">Run</button>
         <p class="note">request</p>
         <pre id="request"></pre>
-        <p class="note">returned kind</p>
+        <p class="note" id="kind-label">kind</p>
         <pre id="kind"></pre>
-        <p class="note">reason</p>
+        <p class="note" id="reason-label">rationale</p>
         <pre id="reason"></pre>
         <pre id="output"></pre>
       </div>
@@ -195,6 +195,8 @@ const run = document.querySelector("#run");
 const requestView = document.querySelector("#request");
 const kindView = document.querySelector("#kind");
 const reasonView = document.querySelector("#reason");
+const kindLabel = document.querySelector("#kind-label");
+const reasonLabel = document.querySelector("#reason-label");
 const output = document.querySelector("#output");
 
 const examples = {
@@ -202,16 +204,52 @@ const examples = {
   outline_markdown: { fixture: "guide" },
 };
 
+let runId = 0;
+
 function show(message) {
   status.textContent = message;
+}
+
+function clearResults() {
+  kindView.textContent = "";
+  reasonView.textContent = "";
+  output.textContent = "";
+}
+
+function setResultLabels() {
+  const outline = example.value === "outline_markdown";
+  kindLabel.textContent = outline ? "Headings" : "kind";
+  reasonLabel.hidden = outline;
+  reasonView.hidden = outline;
+  if (!outline) reasonLabel.textContent = "rationale";
 }
 
 function fillRequest() {
   const argumentsValue = examples[example.value] || {};
   requestView.textContent = JSON.stringify({ name: example.value, arguments: argumentsValue }, null, 2);
-  kindView.textContent = "";
-  reasonView.textContent = "";
-  output.textContent = "";
+  setResultLabels();
+  clearResults();
+}
+
+function showReturned(name, payload) {
+  const result = payload && payload.result;
+  if (!result || result.isError) {
+    clearResults();
+    return;
+  }
+  const structured = result.structuredContent;
+  if (name === "classify_issue" && structured && typeof structured.kind === "string" && Array.isArray(structured.rationale)) {
+    kindView.textContent = structured.kind;
+    reasonView.textContent = structured.rationale.join("\\n");
+    return;
+  }
+  if (name === "outline_markdown" && structured && Array.isArray(structured.headings)) {
+    kindView.textContent = structured.headings
+      .map((heading) => "depth: " + heading.depth + ", text: " + heading.text)
+      .join("\\n");
+    return;
+  }
+  clearResults();
 }
 
 async function rpc(id, method, params, protocol) {
@@ -263,34 +301,39 @@ try {
   fillRequest();
   show(tools.length + " named fixtures ready");
 } catch (error) {
+  clearResults();
   show(error instanceof Error ? error.message : "Could not reach /mcp");
 }
 
-example.addEventListener("change", fillRequest);
+example.addEventListener("change", () => {
+  runId += 1;
+  fillRequest();
+});
 run.addEventListener("click", async () => {
+  const id = ++runId;
   run.disabled = true;
-  kindView.textContent = "";
-  reasonView.textContent = "";
-  output.textContent = "";
+  clearResults();
   try {
     const argumentsValue = examples[example.value] || {};
+    const name = example.value;
     fillRequest();
-    const result = await rpc(3, "tools/call", { name: example.value, arguments: argumentsValue }, protocol);
+    const result = await rpc(3, "tools/call", { name, arguments: argumentsValue }, protocol);
+    if (id !== runId) return;
     const retry = result.status === 429 ? " Rate limit exceeded." : "";
     show("HTTP " + result.status + " in " + result.ms + "ms." + retry);
-    const structured = result.payload && result.payload.result && result.payload.result.structuredContent;
-    if (structured && structured.kind) {
-      kindView.textContent = structured.kind;
-      reasonView.textContent = (structured.rationale || []).join("; ");
-    } else if (structured && structured.headings) {
-      kindView.textContent = "outline";
-      reasonView.textContent = structured.headings.map((heading) => heading.text).join("; ");
+    if (!result.payload || result.payload.error || result.status >= 400) {
+      clearResults();
+      if (result.payload) output.textContent = JSON.stringify(result.payload, null, 2);
+      return;
     }
+    showReturned(name, result.payload);
     output.textContent = JSON.stringify(result.payload, null, 2);
   } catch (error) {
+    if (id !== runId) return;
+    clearResults();
     show(error instanceof Error ? error.message : "Request failed");
   } finally {
-    run.disabled = false;
+    if (id === runId) run.disabled = false;
   }
 });
 `;

@@ -59,7 +59,18 @@ describe("demo worker", () => {
     expect(source).toContain("if (id !== null && id !== undefined) message.id = id");
     expect(source).toContain('fixture: "cutover"');
     expect(source).toContain('fixture: "guide"');
+    expect(source).toContain("structured.kind");
+    expect(source).toContain("structured.rationale");
+    expect(source).toContain('kindLabel.textContent = outline ? "Headings" : "kind"');
+    expect(source).toContain("heading.depth");
+    expect(source).toContain("heading.text");
+    expect(source).toContain("clearResults()");
+    expect(source).toContain("id !== runId");
     expect(renderHome()).toContain('src="/playground.js"');
+    expect(renderHome()).toContain('id="kind-label"');
+    expect(renderHome()).toContain('id="reason-label"');
+    expect(renderHome()).toContain(">kind</p>");
+    expect(renderHome()).toContain(">rationale</p>");
     expect(renderHome()).toContain("min-height: 44px");
   });
 
