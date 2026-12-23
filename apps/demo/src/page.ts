@@ -5,7 +5,7 @@ export function renderHome(): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>plugkit</title>
-  <meta name="description" content="TypeScript framework for MCP servers and AI plugins on Cloudflare Workers.">
+  <meta name="description" content="Named-fixture MCP exhibit. The public input contract has changed.">
   <link rel="canonical" href="https://plugkit.codebyben.dev/">
   <style>
     :root {
@@ -59,11 +59,11 @@ export function renderHome(): string {
     pre { background: var(--raise); border: 1px solid var(--line); padding: 16px; overflow: auto; max-width: 100%; font-size: 13px; line-height: 1.5; }
     .panel { background: var(--raise); border: 1px solid var(--line); border-top: 2px solid var(--accent); padding: 16px; }
     label { display: block; margin: 12px 0 6px; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
-    select, textarea, button { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 10px; font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+    select, button { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 10px; font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
     button { width: auto; min-height: 44px; padding: 12px 18px; background: var(--accent); color: white; border: 0; cursor: pointer; margin-top: 12px; }
     button:disabled { opacity: 0.55; cursor: wait; }
     #status { min-height: 1.2em; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
-    #output { white-space: pre-wrap; word-break: break-word; margin: 12px 0 0; }
+    #request, #kind, #reason, #output { white-space: pre-wrap; word-break: break-word; margin: 12px 0 0; }
     footer { display: flex; justify-content: space-between; gap: 12px; padding: 36px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 36px; }
     @media (max-width: 800px) {
       .grid { grid-template-columns: 1fr; }
@@ -76,38 +76,47 @@ export function renderHome(): string {
   <header>
     <div class="mark">PLUGKIT</div>
     <nav>
-      <a href="#playground">Playground</a>
-      <a href="#quickstart">Quickstart</a>
+      <a href="#playground">Example</a>
+      <a href="#inspect">Inspect</a>
       <a href="/manifest">Manifest</a>
       <a href="https://github.com/codebyben001/plugkit">GitHub</a>
     </nav>
   </header>
   <main>
     <div class="hero">
-      <div class="kicker">MCP servers on Workers</div>
-      <h1>Typed tools, a real protocol, one deploy.</h1>
-      <p class="lede">plugkit is a TypeScript framework for building, testing, and deploying MCP servers on Cloudflare Workers. You define a tool with a zod schema and a handler. plugkit serves streamable HTTP, checks auth, applies rate limits, and writes structured logs.</p>
+      <div class="kicker">Named fixtures only</div>
+      <h1>Read the returned kind before routing it.</h1>
+      <p class="lede">This public server is a self-contained exhibit. The public input contract has changed: tools accept only a named fixture. For a new task, use Inspect on the verified install page. This page does not claim v2 is already live.</p>
       <div class="endpoint">
         <span class="pill">https://plugkit.codebyben.dev/mcp</span>
         <span class="pill">read-only</span>
       </div>
       <div class="actions">
-        <a class="button" href="#playground">Try the tools</a>
+        <a class="button" href="https://codebyben.dev/plugin">Install Inspect</a>
         <a href="https://github.com/codebyben001/plugkit">Read the source</a>
       </div>
     </div>
     <section id="playground">
-      <h2>Live tools</h2>
-      <p class="note">These three tools run in this Worker. <code>classify_issue</code> is a keyword heuristic, not a model. <code>fetch_markdown</code> only retrieves public http(s) documents on ports 80 and 443. Calls are rate limited per address.</p>
+      <h2>Fixed example</h2>
+      <p class="note">Choose one named fixture. The public input contract has changed. <code>classify_issue</code> accepts only <code>cutover</code>. <code>outline_markdown</code> accepts only <code>guide</code>. The classifier is a keyword heuristic, not a model. The rule matches the word crash before documentation, so the cutover title returns kind bug. Calls are rate limited per address.</p>
       <div class="panel">
         <div id="status">Connecting…</div>
-        <label for="tool">tool</label>
-        <select id="tool"></select>
-        <label for="args">arguments</label>
-        <textarea id="args" rows="8" spellcheck="false">{}</textarea>
+        <label for="example">example</label>
+        <select id="example"></select>
         <button id="run" type="button">Run</button>
+        <p class="note">request</p>
+        <pre id="request"></pre>
+        <p class="note">returned kind</p>
+        <pre id="kind"></pre>
+        <p class="note">reason</p>
+        <pre id="reason"></pre>
         <pre id="output"></pre>
       </div>
+    </section>
+    <section id="inspect">
+      <h2>Your own result</h2>
+      <p class="note">For an actual output, use the local Inspect job. Install from <a href="https://codebyben.dev/plugin">https://codebyben.dev/plugin</a>, then ask whether a supplied trace stayed in scope. Do not send that work to this demo. The skill never starts this repository, uploads your work here, or requires this checkout.</p>
+      <p class="note">Public marketplace commands still install v1 until a separately approved release. Keep existing production MCP integrations on their own servers. This breaking demo contract needs owner review before any release.</p>
     </section>
     <section>
       <h2>What the framework does</h2>
@@ -126,8 +135,15 @@ export function renderHome(): string {
         </article>
       </div>
     </section>
-    <section id="quickstart">
-      <h2>Quickstart</h2>
+    <section id="reproduce">
+      <h2>Reproduce the example</h2>
+      <pre><code>git clone https://github.com/codebyben001/plugkit.git
+cd plugkit
+node --experimental-strip-types scripts/classify-cutover.mjs</code></pre>
+      <p class="note">Expected: kind bug. The classifier checks the word crash before documentation. Clone this repository for the source. The new skill does not require that checkout.</p>
+    </section>
+    <section id="integrations">
+      <h2>Existing integrations</h2>
       <pre><code>import { createMcpHandler, definePlugin, defineTool } from "@plugkit/core";
 import { z } from "zod";
 
@@ -144,18 +160,18 @@ const echo = defineTool({
 
 const plugin = definePlugin({ name: "echo", version: "0.1.0", tools: [echo] });
 export default createMcpHandler(plugin);</code></pre>
-      <p class="note">Clone the repository, run <code>pnpm install</code>, then <code>pnpm --filter @plugkit/demo dev</code>. The same endpoint shape is what this page calls.</p>
+      <p class="note">The workspace packages stay unpublished. Existing production servers keep their own tool contracts. Local demo: <code>pnpm --filter @plugkit/demo dev</code> after <code>pnpm install</code>.</p>
     </section>
     <section>
       <h2>Examples in this repo</h2>
       <div class="grid">
         <article class="card">
           <h3>github-triage</h3>
-          <p>Rules for priority and labels, plus a read-only GitHub client. It does not comment on issues. The public demo exposes only the offline classifier.</p>
+          <p>Rules for priority and labels, plus a read-only GitHub client. It does not comment on issues. The public demo exposes only the canned classifier fixture.</p>
         </article>
         <article class="card">
           <h3>url-markdown</h3>
-          <p>Fetches a public page and converts a slice of HTML to markdown. Private addresses, credentials, odd ports, and non-public DNS answers are refused.</p>
+          <p>Fetches a public page and converts a slice of HTML to markdown. Private addresses, credentials, odd ports, and non-public DNS answers are refused. The public demo does not register that fetcher.</p>
         </article>
         <article class="card">
           <h3>notes</h3>
@@ -174,22 +190,28 @@ export default createMcpHandler(plugin);</code></pre>
 }
 
 export const PLAYGROUND_SCRIPT = `const status = document.querySelector("#status");
-const tool = document.querySelector("#tool");
-const args = document.querySelector("#args");
+const example = document.querySelector("#example");
 const run = document.querySelector("#run");
+const requestView = document.querySelector("#request");
+const kindView = document.querySelector("#kind");
+const reasonView = document.querySelector("#reason");
 const output = document.querySelector("#output");
 
 const examples = {
-  classify_issue: {
-    title: "Login crashes when the session expires",
-    body: "Steps to reproduce:\\n1. Open the app\\nExpected a message. Actual a stack trace.",
-  },
-  outline_markdown: { markdown: "# plugkit\\n\\n## Transport\\n\\n## Tools" },
-  fetch_markdown: { url: "https://example.com/" },
+  classify_issue: { fixture: "cutover" },
+  outline_markdown: { fixture: "guide" },
 };
 
 function show(message) {
   status.textContent = message;
+}
+
+function fillRequest() {
+  const argumentsValue = examples[example.value] || {};
+  requestView.textContent = JSON.stringify({ name: example.value, arguments: argumentsValue }, null, 2);
+  kindView.textContent = "";
+  reasonView.textContent = "";
+  output.textContent = "";
 }
 
 async function rpc(id, method, params, protocol) {
@@ -235,24 +257,35 @@ try {
   for (const entry of tools) {
     const option = document.createElement("option");
     option.value = entry.name;
-    option.textContent = entry.name + " — " + entry.description;
-    tool.append(option);
+    option.textContent = entry.name;
+    example.append(option);
   }
-  fill();
-  show(tools.length + " tools ready");
+  fillRequest();
+  show(tools.length + " named fixtures ready");
 } catch (error) {
   show(error instanceof Error ? error.message : "Could not reach /mcp");
 }
 
-tool.addEventListener("change", fill);
+example.addEventListener("change", fillRequest);
 run.addEventListener("click", async () => {
   run.disabled = true;
+  kindView.textContent = "";
+  reasonView.textContent = "";
   output.textContent = "";
   try {
-    const argumentsValue = JSON.parse(args.value || "{}");
-    const result = await rpc(3, "tools/call", { name: tool.value, arguments: argumentsValue }, protocol);
+    const argumentsValue = examples[example.value] || {};
+    fillRequest();
+    const result = await rpc(3, "tools/call", { name: example.value, arguments: argumentsValue }, protocol);
     const retry = result.status === 429 ? " Rate limit exceeded." : "";
     show("HTTP " + result.status + " in " + result.ms + "ms." + retry);
+    const structured = result.payload && result.payload.result && result.payload.result.structuredContent;
+    if (structured && structured.kind) {
+      kindView.textContent = structured.kind;
+      reasonView.textContent = (structured.rationale || []).join("; ");
+    } else if (structured && structured.headings) {
+      kindView.textContent = "outline";
+      reasonView.textContent = structured.headings.map((heading) => heading.text).join("; ");
+    }
     output.textContent = JSON.stringify(result.payload, null, 2);
   } catch (error) {
     show(error instanceof Error ? error.message : "Request failed");
@@ -260,11 +293,6 @@ run.addEventListener("click", async () => {
     run.disabled = false;
   }
 });
-
-function fill() {
-  const example = examples[tool.value];
-  args.value = JSON.stringify(example || {}, null, 2);
-}
 `;
 
 export function renderMessage(title: string, body: string): string {

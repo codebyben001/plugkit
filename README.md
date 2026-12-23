@@ -1,14 +1,25 @@
 # plugkit
 
-This tool has one job on the [release path](https://codebyben.dev/path): Read what the tool actually returns. The sample reads one classifier result for the title Documentation for crash recovery during a rolling cutover. The classifier sees the word crash first and returns `kind bug`. A person should read that result before routing it. The classifier is a keyword heuristic, not a model. The public demo is read-only. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are scripted. No live model was scored. Run the sample from this checkout with `node --experimental-strip-types scripts/classify-cutover.mjs`. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
+The active product is one skill from [codebyben001/codebyben.dev](https://github.com/codebyben001/codebyben.dev). For a new task, open Inspect on the verified install page at [https://codebyben.dev/plugin](https://codebyben.dev/plugin). Ask whether a supplied trace stayed in scope. The skill never starts this repository, uploads your work here, or requires this checkout. Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker or run a checkout. Public marketplace commands still install v1 until a separately approved release. This repository does not claim v2 is already live.
+
+This tool remains a labelled historical example on the [release path](https://codebyben.dev/path): Read what the tool actually returns. The sample reads one classifier result for the title Documentation for crash recovery during a rolling cutover. The classifier sees the word crash first and returns `kind bug`. A person should read that result before routing it. The classifier is a keyword heuristic, not a model. The public demo is read-only. The [definition](https://codebyben.dev/definition.yaml) puts PlugKit in security check, after AgentScope and before Redline. EvalBench is the later eval stage. The combined command `node catalog/release-path.mjs` follows that same order. The samples are invented and scripted. No live model was scored. The invented migration stays BLOCK because its checkpoint is stale. A person decides production. Passing checks grant no release authority.
 
 [![ci](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml/badge.svg)](https://github.com/codebyben001/plugkit/actions/workflows/ci.yml)
 
-TypeScript framework for MCP servers and AI plugins on Cloudflare Workers. A tool is a zod schema plus a typed handler. plugkit serves that tool over streamable HTTP, checks an API key or a verified OAuth token, applies a rate limit, and writes a structured log line.
+TypeScript framework for MCP servers and AI plugins on Cloudflare Workers. A tool is a zod schema plus a typed handler. plugkit serves that tool over streamable HTTP, checks an API key or a verified OAuth token, applies a rate limit, and writes a structured log line. The framework stays available independently of the public exhibit.
 
 Live demo: [https://plugkit.codebyben.dev](https://plugkit.codebyben.dev)
 
-The demo endpoint is [https://plugkit.codebyben.dev/mcp](https://plugkit.codebyben.dev/mcp). It is public and read-only. The three tools are a keyword issue classifier, a markdown outliner, and a public-URL fetcher. Nothing on that server writes to GitHub or to storage.
+The demo endpoint is [https://plugkit.codebyben.dev/mcp](https://plugkit.codebyben.dev/mcp). It is public and read-only. The public input contract has changed. The two tools accept named fixtures only: `classify_issue` requires `fixture` `cutover`, and `outline_markdown` requires `fixture` `guide`. GET on that endpoint returns 405. Nothing on that server writes to GitHub or to storage. This breaking demo contract needs owner review before any release. Keep existing production integrations on their own servers.
+
+Keep these addresses reachable:
+
+- https://codebyben.dev/plugin
+- https://codebyben.dev/plugkit
+- https://codebyben.dev/docs/plugkit
+- https://codebyben.dev/agents/plugkit
+- https://plugkit.codebyben.dev
+- https://plugkit.codebyben.dev/mcp
 
 ## Why
 
@@ -40,9 +51,31 @@ A request is one JSON-RPC message. The Worker authenticates, consumes a rate-lim
 
 Details and the rejected alternatives are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Quickstart
+## Reproduce the example
 
-Node 22 and pnpm 10. The workspace packages are unpublished. The public npm name `plugkit` belongs to another project. Clone this repository, then install and run from that checkout. The catalog sample command `node --experimental-strip-types scripts/classify-cutover.mjs` needs the same checkout.
+Classify the cutover title offline. Node 22 needs the type-stripping flag:
+
+```bash
+git clone https://github.com/codebyben001/plugkit.git
+cd plugkit
+node --experimental-strip-types scripts/classify-cutover.mjs
+```
+
+Expected: `kind bug`. The classifier checks the word crash before documentation. Set `CODEBYBEN_REPOS` to the directory that holds the tool checkouts when they do not sit beside the codebyben.dev repository.
+
+Call the hosted fixture:
+
+```bash
+curl -s https://plugkit.codebyben.dev/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -H 'mcp-protocol-version: 2025-06-18' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"classify_issue","arguments":{"fixture":"cutover"}}}'
+```
+
+## Existing integrations
+
+Node 22 and pnpm 10. The workspace packages are unpublished. The public npm name `plugkit` belongs to another project. Clone this repository, then install and run from that checkout.
 
 ```bash
 git clone https://github.com/codebyben001/plugkit.git
@@ -51,17 +84,9 @@ pnpm install
 pnpm --filter @plugkit/demo dev
 ```
 
-`wrangler dev` serves the same routes as the hosted demo, including `/` and `/mcp`.
+`wrangler dev` serves the same routes as the hosted demo, including `/` and `/mcp`. Existing production servers keep their own tool contracts. The public demo restriction does not change `packages/core`, `packages/examples`, or `packages/testing`.
 
-Classify the cutover title offline. Node 22 needs the type-stripping flag:
-
-```bash
-node --experimental-strip-types scripts/classify-cutover.mjs
-```
-
-Expected: `kind bug`. The classifier checks the word crash before documentation.
-
-Call the hosted endpoint:
+Call initialize:
 
 ```bash
 curl -s https://plugkit.codebyben.dev/mcp \
@@ -129,7 +154,7 @@ await assertMcpContract(plugin, { tools: ["echo"] });
 | `@plugkit/example-notes`         | KV notes split by `notes.read` and `notes.write`          |
 | `@plugkit/demo`                  | Landing page and the public MCP endpoint                  |
 
-The public demo does not mount the GitHub client or the notes tools. Those can reach `api.github.com` or write to KV. The classifier used on the demo does not use the network.
+The public demo does not mount the GitHub client, the notes tools, or `fetch_markdown`. Those can reach `api.github.com`, write to KV, or fetch a URL. The classifier used on the demo does not use the network.
 
 ## Design decisions
 
@@ -141,11 +166,11 @@ The public demo does not mount the GitHub client or the notes tools. Those can r
 
 **Three rate limit backends.** `memoryRateLimiter` is a fixed window inside one isolate. `kvRateLimiter` is a fixed window in KV and can overshoot under concurrent writes; that race is the reason the demo does not use it. `cloudflareRateLimiter` calls a Workers Rate Limiting binding. The binding returns success or failure, not a remaining count, and the limit is approximate per location. The demo applies the binding at the edge of every route and still keeps a per-tool window inside the MCP handler.
 
-**Schemas are draft-07.** Tool input uses zod's input JSON Schema so defaults stay optional. Validation errors report the path and the code, not the submitted value. `z.object` strips unknown keys. Use `z.strictObject` when a tool must reject them.
+**Schemas are draft-07.** Tool input uses zod's input JSON Schema so defaults stay optional. Validation errors report the path and the code, not the submitted value. `z.object` strips unknown keys. Use `z.strictObject` when a tool must reject them. The public demo tools use closed fixture schemas.
 
 **Local servers reject a foreign Origin.** The default allowlist is localhost on ports 8787 and 3210. A missing Origin is allowed, because native clients do not send one. The public demo does not reject browser origins. Its CORS header is `*` and it does not accept credentials.
 
-**`fetch_markdown` is not a general HTTP client.** The URL parser normalizes hex, octal, decimal, and shorthand addresses before the check. Userinfo, ports other than 80 and 443, localhost names, and non-public addresses are refused. DNS is Cloudflare DNS-over-HTTPS and fails closed. Redirects are manual, capped, and rechecked. The content type has to be text, HTML, or markdown. This still lets a caller fetch public URLs from the Worker's address. The demo caps that tool at 10 calls per minute per address and 100 KB per response.
+**`fetch_markdown` is not a general HTTP client.** The URL parser normalizes hex, octal, decimal, and shorthand addresses before the check. Userinfo, ports other than 80 and 443, localhost names, and non-public addresses are refused. DNS is Cloudflare DNS-over-HTTPS and fails closed. Redirects are manual, capped, and rechecked. The content type has to be text, HTML, or markdown. This still lets a caller fetch public URLs from the Worker's address. The example package keeps that tool. The public demo does not register it.
 
 ## Deploy
 

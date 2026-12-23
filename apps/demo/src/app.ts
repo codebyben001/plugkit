@@ -6,12 +6,14 @@ import {
   definePlugin,
   definePrompt,
   defineResource,
+  defineTool,
   memoryRateLimiter,
   type PluginExecutionContext,
 } from "@plugkit/core";
 import { createClassifyIssueTool } from "@plugkit/example-github-triage";
-import { createFetchMarkdownTool, createOutlineMarkdownTool } from "@plugkit/example-url-markdown";
+import { createOutlineMarkdownTool } from "@plugkit/example-url-markdown";
 import { z } from "zod";
+import { CLASSIFY_FIXTURE, CUTOVER_ISSUE, GUIDE_MARKDOWN, OUTLINE_FIXTURE } from "./fixtures.js";
 import { PLAYGROUND_SCRIPT, renderHome, renderMessage } from "./page.js";
 
 export interface DemoEnv {
@@ -24,19 +26,76 @@ const log = createLogger({ service: "plugkit" });
 
 const localGate = memoryRateLimiter();
 
+const classifyLibrary = createClassifyIssueTool<DemoEnv>({
+  rateLimit: { limit: 30, windowMs: 60_000 },
+});
+const outlineLibrary = createOutlineMarkdownTool<DemoEnv>({
+  rateLimit: { limit: 30, windowMs: 60_000 },
+});
+
+const classificationOutput = z.object({
+  priority: z.enum(["p0", "p1", "p2", "p3"]),
+  kind: z.enum(["security", "bug", "feature", "docs", "question", "other"]),
+  suggestedLabels: z.array(z.string()),
+  needsReproduction: z.boolean(),
+  rationale: z.array(z.string()),
+});
+
+const outlineOutput = z.object({
+  headings: z.array(z.object({ depth: z.number().int(), text: z.string() })),
+});
+
 export const demoPlugin = definePlugin<DemoEnv>({
   name: "plugkit",
   version: "0.1.0",
   title: "plugkit demo",
-  description: "Read-only MCP tools hosted with plugkit.",
+  description:
+    "Named-fixture MCP exhibit hosted with plugkit. The public input contract has changed.",
   instructions:
-    "classify_issue is a keyword heuristic, not a model. fetch_markdown only retrieves public http(s) documents on ports 80 and 443. outline_markdown reads the text you send. Nothing here writes to GitHub or to storage.",
+    "The public input contract has changed. classify_issue accepts only fixture cutover. outline_markdown accepts only fixture guide. Both are keyword or heading exhibits, not a model. Nothing here writes to GitHub or to storage.",
   tools: [
-    createClassifyIssueTool<DemoEnv>({ rateLimit: { limit: 30, windowMs: 60_000 } }),
-    createOutlineMarkdownTool<DemoEnv>({ rateLimit: { limit: 30, windowMs: 60_000 } }),
-    createFetchMarkdownTool<DemoEnv>({
-      rateLimit: { limit: 10, windowMs: 60_000 },
-      maxBytes: 100_000,
+    defineTool({
+      name: "classify_issue",
+      description:
+        "Classify the named cutover fixture with deterministic keyword rules. This does not call a model.",
+      input: z.strictObject({ fixture: z.enum([CLASSIFY_FIXTURE]) }),
+      output: classificationOutput,
+      annotations: {
+        title: "Classify issue",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      rateLimit: { limit: 30, windowMs: 60_000 },
+      handler: async ({ ctx }) => {
+        const result = await classifyLibrary.execute(CUTOVER_ISSUE, ctx);
+        if (result.isError || result.structuredContent === undefined) {
+          throw new Error("Cutover fixture classification failed");
+        }
+        return classificationOutput.parse(result.structuredContent);
+      },
+    }),
+    defineTool({
+      name: "outline_markdown",
+      description: "List the headings in the named guide fixture. Fenced code blocks are ignored.",
+      input: z.strictObject({ fixture: z.enum([OUTLINE_FIXTURE]) }),
+      output: outlineOutput,
+      annotations: {
+        title: "Outline markdown",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      rateLimit: { limit: 30, windowMs: 60_000 },
+      handler: async ({ ctx }) => {
+        const result = await outlineLibrary.execute({ markdown: GUIDE_MARKDOWN }, ctx);
+        if (result.isError || result.structuredContent === undefined) {
+          throw new Error("Guide fixture outline failed");
+        }
+        return outlineOutput.parse(result.structuredContent);
+      },
     }),
   ],
   resources: [
@@ -45,26 +104,21 @@ export const demoPlugin = definePlugin<DemoEnv>({
       name: "guide",
       description: "What this public server will and will not do",
       mimeType: "text/markdown",
-      read: async () => ({
-        text: "Public, read-only tools. No API keys. fetch_markdown refuses private addresses, credentials, and ports other than 80 and 443.",
-      }),
+      read: async () => ({ text: GUIDE_MARKDOWN }),
     }),
   ],
   prompts: [
     definePrompt({
       name: "triage",
-      description: "Ask the client to classify an issue with classify_issue.",
-      args: z.object({
-        title: z.string().min(1).max(300),
-        body: z.string().max(4_000).default(""),
-      }),
-      render: async ({ input }) => ({
+      description: "Ask the client to classify the fixed cutover example.",
+      args: z.strictObject({}),
+      render: async () => ({
         messages: [
           {
             role: "user",
             content: {
               type: "text",
-              text: `Use classify_issue on this report.\n\nTitle: ${input.title}\n\n${input.body}`,
+              text: `Use classify_issue with fixture ${CLASSIFY_FIXTURE}.\n\nTitle: ${CUTOVER_ISSUE.title}`,
             },
           },
         ],
