@@ -9,6 +9,8 @@ export default tseslint.config(
       "**/coverage/**",
       "**/node_modules/**",
       "**/.wrangler/**",
+      "**/test-results/**",
+      "**/playwright-report/**",
       "apps/demo/src/env.d.ts",
     ],
   },
@@ -21,6 +23,14 @@ export default tseslint.config(
       globals: {
         Buffer: "readonly",
         console: "readonly",
+        process: "readonly",
+      },
+    },
+  },
+  {
+    files: ["playwright.config.ts", "e2e/**/*.ts"],
+    languageOptions: {
+      globals: {
         process: "readonly",
       },
     },
