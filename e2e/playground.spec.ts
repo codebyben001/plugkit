@@ -32,6 +32,56 @@ const outlineSchema = {
   properties: { fixture: { type: "string", enum: ["guide"] } },
 };
 
+async function installCallTracker(page: Page) {
+  await page.addInitScript(() => {
+    const state = { started: 0, consumed: 0 };
+    (window as Window & { __plugkitCalls?: typeof state }).__plugkitCalls = state;
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url =
+        typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      let tracked = false;
+      try {
+        tracked = url.includes("/mcp") && JSON.parse(body).method === "tools/call";
+      } catch {
+        tracked = false;
+      }
+      if (tracked) state.started += 1;
+      const markConsumed = () =>
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            if (tracked) state.consumed += 1;
+            resolve();
+          }, 0);
+        });
+      try {
+        const response = await originalFetch(input, init);
+        if (!tracked) return response;
+        const originalText = response.text.bind(response);
+        response.text = async () => {
+          try {
+            return await originalText();
+          } finally {
+            await markConsumed();
+          }
+        };
+        return response;
+      } catch (error) {
+        if (tracked) await markConsumed();
+        throw error;
+      }
+    };
+  });
+}
+
+async function consumedCalls(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const state = (window as Window & { __plugkitCalls?: { consumed: number } }).__plugkitCalls;
+    return state ? state.consumed : 0;
+  });
+}
+
 async function stubToolsList(page: Page, tools: unknown[]) {
   await page.route("**/mcp", async (route) => {
     if (mcpMethod(route) === "tools/list") {
@@ -157,16 +207,13 @@ for (const outcome of ["success", "429", "network"] as const) {
   test(`mid-flight fixture change keeps Run usable after a delayed ${outcome}`, async ({
     page,
   }) => {
+    await installCallTracker(page);
     await waitReady(page);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     let calls = 0;
-    let settleStale: () => void = () => {};
-    const staleSettled = new Promise<void>((resolve) => {
-      settleStale = resolve;
-    });
     await page.route("**/mcp", async (route) => {
       if (mcpMethod(route) !== "tools/call") {
         await route.continue();
@@ -175,28 +222,22 @@ for (const outcome of ["success", "429", "network"] as const) {
       calls += 1;
       if (calls === 1) {
         await held;
-        try {
-          if (outcome === "429") {
-            await route.fulfill({
-              status: 429,
-              contentType: "application/json",
-              body: JSON.stringify({
-                jsonrpc: "2.0",
-                id: 3,
-                error: { code: -32029, message: "Rate limit exceeded" },
-              }),
-            });
-            return;
-          }
-          if (outcome === "network") {
-            await route.abort("failed");
-            return;
-          }
-          await route.continue();
-        } finally {
-          settleStale();
+        if (outcome === "429") {
+          await route.fulfill({
+            status: 429,
+            contentType: "application/json",
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 3,
+              error: { code: -32029, message: "Rate limit exceeded" },
+            }),
+          });
+          return;
         }
-        return;
+        if (outcome === "network") {
+          await route.abort("failed");
+          return;
+        }
       }
       await route.continue();
     });
@@ -214,12 +255,18 @@ for (const outcome of ["success", "429", "network"] as const) {
     await expect(page.locator("#status")).toContainText("HTTP 200");
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#run")).toBeEnabled();
+    await expect.poll(() => consumedCalls(page)).toBe(1);
 
     release();
-    await staleSettled;
+    await expect.poll(() => consumedCalls(page)).toBe(2);
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#status")).toContainText("HTTP 200");
     await expect(page.locator("#status")).not.toContainText("Transport error");
+    await expect(page.locator("#request")).toContainText("outline_markdown");
+    await expect(page.locator("#request")).toContainText("guide");
+    await expect(page.locator("#kind-label")).toHaveText("Headings");
+    await expect(page.locator("#reason-label")).toBeHidden();
+    await expect(page.locator("#reason")).toBeHidden();
     await expect(page.locator("#run")).toBeEnabled();
   });
 }
