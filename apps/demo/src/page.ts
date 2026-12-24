@@ -216,20 +216,30 @@ function supportedName(name) {
   return typeof name === "string" && Object.hasOwn(examples, name);
 }
 
+function exactKeys(value, keys) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const actual = Object.keys(value);
+  return actual.length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
 function schemaCompatible(entry) {
   if (!supportedName(entry && entry.name)) return false;
   const schema = entry.inputSchema;
-  if (!schema || typeof schema !== "object") return false;
+  if (!exactKeys(schema, ["type", "properties", "required", "additionalProperties"])) return false;
   if (schema.type !== "object" || schema.additionalProperties !== false) return false;
   if (!Array.isArray(schema.required) || schema.required.length !== 1 || schema.required[0] !== "fixture") {
     return false;
   }
   const props = schema.properties;
-  if (!props || typeof props !== "object" || !Object.hasOwn(props, "fixture")) return false;
+  if (!exactKeys(props, ["fixture"])) return false;
   const fixture = props.fixture;
+  if (!exactKeys(fixture, ["type", "enum"])) return false;
   const expected = examples[entry.name].fixture;
-  return Boolean(
-    fixture && Array.isArray(fixture.enum) && fixture.enum.length === 1 && fixture.enum[0] === expected,
+  return (
+    fixture.type === "string" &&
+    Array.isArray(fixture.enum) &&
+    fixture.enum.length === 1 &&
+    fixture.enum[0] === expected
   );
 }
 

@@ -163,6 +163,10 @@ for (const outcome of ["success", "429", "network"] as const) {
       release = resolve;
     });
     let calls = 0;
+    let settleStale: () => void = () => {};
+    const staleSettled = new Promise<void>((resolve) => {
+      settleStale = resolve;
+    });
     await page.route("**/mcp", async (route) => {
       if (mcpMethod(route) !== "tools/call") {
         await route.continue();
@@ -171,22 +175,28 @@ for (const outcome of ["success", "429", "network"] as const) {
       calls += 1;
       if (calls === 1) {
         await held;
-        if (outcome === "429") {
-          await route.fulfill({
-            status: 429,
-            contentType: "application/json",
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: 3,
-              error: { code: -32029, message: "Rate limit exceeded" },
-            }),
-          });
-          return;
+        try {
+          if (outcome === "429") {
+            await route.fulfill({
+              status: 429,
+              contentType: "application/json",
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 3,
+                error: { code: -32029, message: "Rate limit exceeded" },
+              }),
+            });
+            return;
+          }
+          if (outcome === "network") {
+            await route.abort("failed");
+            return;
+          }
+          await route.continue();
+        } finally {
+          settleStale();
         }
-        if (outcome === "network") {
-          await route.abort("failed");
-          return;
-        }
+        return;
       }
       await route.continue();
     });
@@ -206,6 +216,7 @@ for (const outcome of ["success", "429", "network"] as const) {
     await expect(page.locator("#run")).toBeEnabled();
 
     release();
+    await staleSettled;
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#status")).toContainText("HTTP 200");
     await expect(page.locator("#status")).not.toContainText("Transport error");
@@ -259,6 +270,98 @@ test("incompatible fixture schema keeps Run disabled", async ({ page }) => {
         required: ["markdown"],
         additionalProperties: true,
         properties: { markdown: { type: "string" } },
+      },
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "No named fixtures available. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("number fixture type keeps Run disabled", async ({ page }) => {
+  await stubToolsList(page, [
+    {
+      name: "classify_issue",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "number", enum: ["cutover"] } },
+      },
+    },
+    {
+      name: "outline_markdown",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "number", enum: ["guide"] } },
+      },
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "No named fixtures available. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("extra schema field keeps Run disabled", async ({ page }) => {
+  await stubToolsList(page, [
+    {
+      name: "classify_issue",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "string", enum: ["cutover"] } },
+        description: "extra",
+      },
+    },
+    {
+      name: "outline_markdown",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: {
+          fixture: { type: "string", enum: ["guide"], minLength: 1 },
+        },
+      },
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "No named fixtures available. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("contradictory not constraint keeps Run disabled", async ({ page }) => {
+  await stubToolsList(page, [
+    {
+      name: "classify_issue",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "string", enum: ["cutover"] } },
+        not: { required: ["fixture"] },
+      },
+    },
+    {
+      name: "outline_markdown",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "string", enum: ["guide"] } },
+        not: {},
       },
     },
   ]);
