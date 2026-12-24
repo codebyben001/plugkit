@@ -1,0 +1,186 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+let clientSeq = 0;
+
+test.beforeEach(async ({ page }, info) => {
+  clientSeq += 1;
+  const octet = ((info.workerIndex + 1) * 50 + clientSeq + info.retry) % 250 || 1;
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": `198.51.100.${octet}` });
+});
+
+async function waitReady(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
+  await expect(page.locator("#run")).toBeEnabled();
+}
+
+function mcpMethod(route: Route): string | undefined {
+  return route.request().postDataJSON()?.method;
+}
+
+test("hero copy names CodeByBen 2.0.0 and the install link", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
+  await expect(page.locator(".lede")).toContainText("New installs use CodeByBen 2.0.0");
+  await expect(page.locator(".lede")).not.toContainText(
+    "This page does not claim v2 is already live",
+  );
+  await expect(page.locator(".actions a.button")).toHaveText("Install CodeByBen");
+  await expect(page.locator(".actions a.button")).toHaveAttribute(
+    "href",
+    "https://codebyben.dev/plugin",
+  );
+});
+
+test("initialize 503 keeps Run disabled and asks for a retry", async ({ page }) => {
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "initialize") {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "unavailable" }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "Initialize failed (HTTP 503). Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+  await expect(page.locator("#status")).not.toContainText("ready");
+});
+
+test("tools/list 429 keeps Run disabled and asks for a retry", async ({ page }) => {
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/list") {
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32029, message: "Rate limit exceeded" },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "Could not list tools (HTTP 429). Rate limit exceeded. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("tool isError is labelled separately from transport errors", async ({ page }) => {
+  await waitReady(page);
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/call") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          result: { isError: true, content: [{ type: "text", text: "fixture rejected" }] },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.locator("#run").click();
+  await expect(page.locator("#status")).toContainText("Tool error: HTTP 200");
+  await expect(page.locator("#status")).not.toContainText("Transport error");
+  await expect(page.locator("#output")).toContainText("fixture rejected");
+  await expect(page.locator("#run")).toBeEnabled();
+});
+
+test("transport 429 is labelled separately from tool errors", async ({ page }) => {
+  await waitReady(page);
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/call") {
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          error: { code: -32029, message: "Rate limit exceeded" },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.locator("#run").click();
+  await expect(page.locator("#status")).toContainText("Transport error: HTTP 429");
+  await expect(page.locator("#status")).toContainText("Rate limit exceeded");
+  await expect(page.locator("#status")).not.toContainText("Tool error");
+  await expect(page.locator("#run")).toBeEnabled();
+});
+
+for (const outcome of ["success", "429", "network"] as const) {
+  test(`mid-flight fixture change keeps Run usable after a delayed ${outcome}`, async ({
+    page,
+  }) => {
+    await waitReady(page);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    await page.route("**/mcp", async (route) => {
+      if (mcpMethod(route) !== "tools/call") {
+        await route.continue();
+        return;
+      }
+      calls += 1;
+      if (calls === 1) {
+        await held;
+        if (outcome === "429") {
+          await route.fulfill({
+            status: 429,
+            contentType: "application/json",
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 3,
+              error: { code: -32029, message: "Rate limit exceeded" },
+            }),
+          });
+          return;
+        }
+        if (outcome === "network") {
+          await route.abort("failed");
+          return;
+        }
+      }
+      await route.continue();
+    });
+
+    await page.locator("#run").click();
+    await expect(page.locator("#run")).toBeDisabled();
+    await page.selectOption("#example", "outline_markdown");
+    await expect(page.locator("#run")).toBeEnabled();
+    await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
+    await expect(page.locator("#request")).toContainText("outline_markdown");
+    await expect(page.locator("#request")).toContainText("guide");
+    await expect(page.locator("#kind-label")).toHaveText("Headings");
+
+    release();
+    await expect(page.locator("#kind")).toHaveText("");
+    await expect(page.locator("#output")).toHaveText("");
+    await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
+    await expect(page.locator("#run")).toBeEnabled();
+
+    await page.locator("#run").click();
+    await expect(page.locator("#status")).toContainText("HTTP 200");
+    await expect(page.locator("#kind")).toContainText("plugkit public demo");
+    await expect(page.locator("#run")).toBeEnabled();
+  });
+}

@@ -86,13 +86,13 @@ export function renderHome(): string {
     <div class="hero">
       <div class="kicker">Named fixtures only</div>
       <h1>Read the returned kind before routing it.</h1>
-      <p class="lede">This public server is a self-contained exhibit. The public input contract has changed: tools accept only a named fixture. For a new task, use Inspect on the verified install page. This page does not claim v2 is already live.</p>
+      <p class="lede">This public server is a self-contained exhibit. The public input contract has changed: tools accept only a named fixture. New installs use CodeByBen 2.0.0. For a new task, use Inspect on the verified install page.</p>
       <div class="endpoint">
         <span class="pill">https://plugkit.codebyben.dev/mcp</span>
         <span class="pill">read-only</span>
       </div>
       <div class="actions">
-        <a class="button" href="https://codebyben.dev/plugin">Install Inspect</a>
+        <a class="button" href="https://codebyben.dev/plugin">Install CodeByBen</a>
         <a href="https://github.com/codebyben001/plugkit">Read the source</a>
       </div>
     </div>
@@ -103,12 +103,12 @@ export function renderHome(): string {
         <div id="status">Connecting…</div>
         <label for="example">example</label>
         <select id="example"></select>
-        <button id="run" type="button">Run</button>
+        <button id="run" type="button" disabled>Run</button>
         <p class="note">request</p>
         <pre id="request"></pre>
-        <p class="note">returned kind</p>
+        <p class="note" id="kind-label">kind</p>
         <pre id="kind"></pre>
-        <p class="note">reason</p>
+        <p class="note" id="reason-label">rationale</p>
         <pre id="reason"></pre>
         <pre id="output"></pre>
       </div>
@@ -116,7 +116,7 @@ export function renderHome(): string {
     <section id="inspect">
       <h2>Your own result</h2>
       <p class="note">For an actual output, use the local Inspect job. Install from <a href="https://codebyben.dev/plugin">https://codebyben.dev/plugin</a>, then ask whether a supplied trace stayed in scope. Do not send that work to this demo. The skill never starts this repository, uploads your work here, or requires this checkout.</p>
-      <p class="note">Public marketplace commands still install v1 until a separately approved release. Keep existing production MCP integrations on their own servers. This breaking demo contract needs owner review before any release.</p>
+      <p class="note">New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it. Keep existing production MCP integrations on their own servers. This breaking demo contract needs owner review before any release.</p>
     </section>
     <section>
       <h2>What the framework does</h2>
@@ -195,6 +195,8 @@ const run = document.querySelector("#run");
 const requestView = document.querySelector("#request");
 const kindView = document.querySelector("#kind");
 const reasonView = document.querySelector("#reason");
+const kindLabel = document.querySelector("#kind-label");
+const reasonLabel = document.querySelector("#reason-label");
 const output = document.querySelector("#output");
 
 const examples = {
@@ -202,16 +204,76 @@ const examples = {
   outline_markdown: { fixture: "guide" },
 };
 
+let runId = 0;
+let playgroundReady = false;
+let fixtureCount = 0;
+
 function show(message) {
   status.textContent = message;
+}
+
+function supportedSelection() {
+  return playgroundReady && Boolean(examples[example.value]);
+}
+
+function syncRun() {
+  run.disabled = !supportedSelection();
+}
+
+function readyMessage() {
+  return fixtureCount + " named fixtures ready";
+}
+
+function handshakeFailed(message) {
+  playgroundReady = false;
+  fixtureCount = 0;
+  example.replaceChildren();
+  requestView.textContent = "";
+  clearResults();
+  show(message);
+  syncRun();
+}
+
+function clearResults() {
+  kindView.textContent = "";
+  reasonView.textContent = "";
+  output.textContent = "";
+}
+
+function setResultLabels() {
+  const outline = example.value === "outline_markdown";
+  kindLabel.textContent = outline ? "Headings" : "kind";
+  reasonLabel.hidden = outline;
+  reasonView.hidden = outline;
+  if (!outline) reasonLabel.textContent = "rationale";
 }
 
 function fillRequest() {
   const argumentsValue = examples[example.value] || {};
   requestView.textContent = JSON.stringify({ name: example.value, arguments: argumentsValue }, null, 2);
-  kindView.textContent = "";
-  reasonView.textContent = "";
-  output.textContent = "";
+  setResultLabels();
+  clearResults();
+}
+
+function showReturned(name, payload) {
+  const result = payload && payload.result;
+  if (!result || result.isError) {
+    clearResults();
+    return;
+  }
+  const structured = result.structuredContent;
+  if (name === "classify_issue" && structured && typeof structured.kind === "string" && Array.isArray(structured.rationale)) {
+    kindView.textContent = structured.kind;
+    reasonView.textContent = structured.rationale.join("\\n");
+    return;
+  }
+  if (name === "outline_markdown" && structured && Array.isArray(structured.headings)) {
+    kindView.textContent = structured.headings
+      .map((heading) => "depth: " + heading.depth + ", text: " + heading.text)
+      .join("\\n");
+    return;
+  }
+  clearResults();
 }
 
 async function rpc(id, method, params, protocol) {
@@ -244,53 +306,94 @@ async function rpc(id, method, params, protocol) {
 }
 
 let protocol = "";
+syncRun();
 try {
   const init = await rpc(1, "initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
     clientInfo: { name: "plugkit-playground", version: "0.1.0" },
   });
-  protocol = (init.payload && init.payload.result && init.payload.result.protocolVersion) || "2025-06-18";
-  await rpc(null, "notifications/initialized", undefined, protocol);
-  const listed = await rpc(2, "tools/list", {}, protocol);
-  const tools = (listed.payload && listed.payload.result && listed.payload.result.tools) || [];
-  for (const entry of tools) {
-    const option = document.createElement("option");
-    option.value = entry.name;
-    option.textContent = entry.name;
-    example.append(option);
+  if (init.status >= 400 || !init.payload || init.payload.error || !init.payload.result) {
+    handshakeFailed("Initialize failed (HTTP " + init.status + "). Reload the page to retry.");
+  } else {
+    protocol = init.payload.result.protocolVersion || "2025-06-18";
+    const notified = await rpc(null, "notifications/initialized", undefined, protocol);
+    if (notified.status >= 400) {
+      handshakeFailed("Initialize failed (HTTP " + notified.status + "). Reload the page to retry.");
+    } else {
+      const listed = await rpc(2, "tools/list", {}, protocol);
+      const tools = listed.payload && listed.payload.result && listed.payload.result.tools;
+      if (listed.status >= 400 || !listed.payload || listed.payload.error || !Array.isArray(tools)) {
+        const retry = listed.status === 429 ? " Rate limit exceeded." : "";
+        handshakeFailed(
+          "Could not list tools (HTTP " + listed.status + ")." + retry + " Reload the page to retry.",
+        );
+      } else {
+        example.replaceChildren();
+        for (const entry of tools) {
+          if (!examples[entry.name]) continue;
+          const option = document.createElement("option");
+          option.value = entry.name;
+          option.textContent = entry.name;
+          example.append(option);
+        }
+        fixtureCount = example.options.length;
+        if (!fixtureCount) {
+          handshakeFailed("No named fixtures available. Reload the page to retry.");
+        } else {
+          fillRequest();
+          playgroundReady = true;
+          show(readyMessage());
+          syncRun();
+        }
+      }
+    }
   }
-  fillRequest();
-  show(tools.length + " named fixtures ready");
 } catch (error) {
-  show(error instanceof Error ? error.message : "Could not reach /mcp");
+  handshakeFailed(
+    (error instanceof Error ? error.message : "Could not reach /mcp") + ". Reload the page to retry.",
+  );
 }
 
-example.addEventListener("change", fillRequest);
+example.addEventListener("change", () => {
+  runId += 1;
+  fillRequest();
+  if (playgroundReady) show(readyMessage());
+  syncRun();
+});
 run.addEventListener("click", async () => {
+  if (!supportedSelection()) return;
+  const id = ++runId;
   run.disabled = true;
-  kindView.textContent = "";
-  reasonView.textContent = "";
-  output.textContent = "";
+  clearResults();
   try {
     const argumentsValue = examples[example.value] || {};
+    const name = example.value;
     fillRequest();
-    const result = await rpc(3, "tools/call", { name: example.value, arguments: argumentsValue }, protocol);
-    const retry = result.status === 429 ? " Rate limit exceeded." : "";
-    show("HTTP " + result.status + " in " + result.ms + "ms." + retry);
-    const structured = result.payload && result.payload.result && result.payload.result.structuredContent;
-    if (structured && structured.kind) {
-      kindView.textContent = structured.kind;
-      reasonView.textContent = (structured.rationale || []).join("; ");
-    } else if (structured && structured.headings) {
-      kindView.textContent = "outline";
-      reasonView.textContent = structured.headings.map((heading) => heading.text).join("; ");
+    const result = await rpc(3, "tools/call", { name, arguments: argumentsValue }, protocol);
+    if (id !== runId) return;
+    if (!result.payload || result.payload.error || result.status >= 400) {
+      clearResults();
+      const retry = result.status === 429 ? " Rate limit exceeded." : "";
+      show("Transport error: HTTP " + result.status + " in " + result.ms + "ms." + retry);
+      if (result.payload) output.textContent = JSON.stringify(result.payload, null, 2);
+      return;
     }
+    if (result.payload.result && result.payload.result.isError) {
+      clearResults();
+      show("Tool error: HTTP " + result.status + " in " + result.ms + "ms.");
+      output.textContent = JSON.stringify(result.payload, null, 2);
+      return;
+    }
+    show("HTTP " + result.status + " in " + result.ms + "ms.");
+    showReturned(name, result.payload);
     output.textContent = JSON.stringify(result.payload, null, 2);
   } catch (error) {
-    show(error instanceof Error ? error.message : "Request failed");
+    if (id !== runId) return;
+    clearResults();
+    show("Transport error: " + (error instanceof Error ? error.message : "Request failed"));
   } finally {
-    run.disabled = false;
+    if (id === runId) syncRun();
   }
 });
 `;

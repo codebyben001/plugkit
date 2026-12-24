@@ -8,3 +8,5 @@ coverage
 *.tsbuildinfo
 .DS_Store
 apps/demo/src/env.d.ts
+test-results
+playwright-report
