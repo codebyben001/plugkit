@@ -76,6 +76,10 @@ describe("demo worker", () => {
     expect(source).toContain("Tool error: HTTP ");
     expect(source).toContain("Transport error: HTTP ");
     expect(source).toContain("Reload the page to retry.");
+    expect(source).toContain("Object.hasOwn(examples, name)");
+    expect(source).toContain("schemaCompatible");
+    expect(source).toContain("seen.has(entry.name)");
+    expect(source).toContain('typeof name === "string"');
     expect(renderHome()).toContain('src="/playground.js"');
     expect(renderHome()).toContain('id="kind-label"');
     expect(renderHome()).toContain('id="reason-label"');

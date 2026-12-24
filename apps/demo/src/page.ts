@@ -212,8 +212,29 @@ function show(message) {
   status.textContent = message;
 }
 
+function supportedName(name) {
+  return typeof name === "string" && Object.hasOwn(examples, name);
+}
+
+function schemaCompatible(entry) {
+  if (!supportedName(entry && entry.name)) return false;
+  const schema = entry.inputSchema;
+  if (!schema || typeof schema !== "object") return false;
+  if (schema.type !== "object" || schema.additionalProperties !== false) return false;
+  if (!Array.isArray(schema.required) || schema.required.length !== 1 || schema.required[0] !== "fixture") {
+    return false;
+  }
+  const props = schema.properties;
+  if (!props || typeof props !== "object" || !Object.hasOwn(props, "fixture")) return false;
+  const fixture = props.fixture;
+  const expected = examples[entry.name].fixture;
+  return Boolean(
+    fixture && Array.isArray(fixture.enum) && fixture.enum.length === 1 && fixture.enum[0] === expected,
+  );
+}
+
 function supportedSelection() {
-  return playgroundReady && Boolean(examples[example.value]);
+  return playgroundReady && supportedName(example.value);
 }
 
 function syncRun() {
@@ -249,7 +270,7 @@ function setResultLabels() {
 }
 
 function fillRequest() {
-  const argumentsValue = examples[example.value] || {};
+  const argumentsValue = supportedName(example.value) ? examples[example.value] : {};
   requestView.textContent = JSON.stringify({ name: example.value, arguments: argumentsValue }, null, 2);
   setResultLabels();
   clearResults();
@@ -295,11 +316,15 @@ async function rpc(id, method, params, protocol) {
   let payload = null;
   if (text) {
     const type = response.headers.get("content-type") || "";
-    if (type.includes("text/event-stream")) {
-      const line = text.split("\\n").find((entry) => entry.startsWith("data: "));
-      payload = line ? JSON.parse(line.slice(6)) : null;
-    } else {
-      payload = JSON.parse(text);
+    try {
+      if (type.includes("text/event-stream")) {
+        const line = text.split("\\n").find((entry) => entry.startsWith("data: "));
+        payload = line ? JSON.parse(line.slice(6)) : null;
+      } else {
+        payload = JSON.parse(text);
+      }
+    } catch {
+      payload = null;
     }
   }
   return { status: response.status, payload, ms: Math.round(performance.now() - started) };
@@ -330,14 +355,16 @@ try {
         );
       } else {
         example.replaceChildren();
+        const seen = new Set();
         for (const entry of tools) {
-          if (!examples[entry.name]) continue;
+          if (!schemaCompatible(entry) || seen.has(entry.name)) continue;
+          seen.add(entry.name);
           const option = document.createElement("option");
           option.value = entry.name;
           option.textContent = entry.name;
           example.append(option);
         }
-        fixtureCount = example.options.length;
+        fixtureCount = seen.size;
         if (!fixtureCount) {
           handshakeFailed("No named fixtures available. Reload the page to retry.");
         } else {
@@ -367,7 +394,7 @@ run.addEventListener("click", async () => {
   run.disabled = true;
   clearResults();
   try {
-    const argumentsValue = examples[example.value] || {};
+    const argumentsValue = supportedName(example.value) ? examples[example.value] : {};
     const name = example.value;
     fillRequest();
     const result = await rpc(3, "tools/call", { name, arguments: argumentsValue }, protocol);

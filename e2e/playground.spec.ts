@@ -18,6 +18,34 @@ function mcpMethod(route: Route): string | undefined {
   return route.request().postDataJSON()?.method;
 }
 
+const classifySchema = {
+  type: "object",
+  required: ["fixture"],
+  additionalProperties: false,
+  properties: { fixture: { type: "string", enum: ["cutover"] } },
+};
+
+const outlineSchema = {
+  type: "object",
+  required: ["fixture"],
+  additionalProperties: false,
+  properties: { fixture: { type: "string", enum: ["guide"] } },
+};
+
+async function stubToolsList(page: Page, tools: unknown[]) {
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/list") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ jsonrpc: "2.0", id: 2, result: { tools } }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+}
+
 test("hero copy names CodeByBen 2.0.0 and the install link", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
@@ -172,15 +200,90 @@ for (const outcome of ["success", "429", "network"] as const) {
     await expect(page.locator("#request")).toContainText("guide");
     await expect(page.locator("#kind-label")).toHaveText("Headings");
 
-    release();
-    await expect(page.locator("#kind")).toHaveText("");
-    await expect(page.locator("#output")).toHaveText("");
-    await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
-    await expect(page.locator("#run")).toBeEnabled();
-
     await page.locator("#run").click();
     await expect(page.locator("#status")).toContainText("HTTP 200");
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#run")).toBeEnabled();
+
+    release();
+    await expect(page.locator("#kind")).toContainText("plugkit public demo");
+    await expect(page.locator("#status")).toContainText("HTTP 200");
+    await expect(page.locator("#status")).not.toContainText("Transport error");
+    await expect(page.locator("#run")).toBeEnabled();
   });
 }
+
+test("inherited tool names are rejected and keep Run disabled", async ({ page }) => {
+  await stubToolsList(page, [
+    { name: "constructor", inputSchema: classifySchema },
+    { name: "toString", inputSchema: classifySchema },
+    { name: "__proto__", inputSchema: classifySchema },
+    { name: 12, inputSchema: classifySchema },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "No named fixtures available. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("duplicate listed fixtures collapse to a unique set", async ({ page }) => {
+  await stubToolsList(page, [
+    { name: "classify_issue", inputSchema: classifySchema },
+    { name: "classify_issue", inputSchema: classifySchema },
+    { name: "outline_markdown", inputSchema: outlineSchema },
+    { name: "outline_markdown", inputSchema: outlineSchema },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
+  await expect(page.locator("#example option")).toHaveCount(2);
+  await expect(page.locator("#run")).toBeEnabled();
+});
+
+test("incompatible fixture schema keeps Run disabled", async ({ page }) => {
+  await stubToolsList(page, [
+    {
+      name: "classify_issue",
+      inputSchema: {
+        type: "object",
+        required: ["fixture"],
+        additionalProperties: false,
+        properties: { fixture: { type: "string", enum: ["other"] } },
+      },
+    },
+    {
+      name: "outline_markdown",
+      inputSchema: {
+        type: "object",
+        required: ["markdown"],
+        additionalProperties: true,
+        properties: { markdown: { type: "string" } },
+      },
+    },
+  ]);
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText(
+    "No named fixtures available. Reload the page to retry.",
+  );
+  await expect(page.locator("#run")).toBeDisabled();
+  await expect(page.locator("#example option")).toHaveCount(0);
+});
+
+test("non-JSON transport errors keep the HTTP status", async ({ page }) => {
+  await waitReady(page);
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/call") {
+      await route.fulfill({
+        status: 503,
+        contentType: "text/plain",
+        body: "upstream unavailable",
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.locator("#run").click();
+  await expect(page.locator("#status")).toContainText("Transport error: HTTP 503");
+  await expect(page.locator("#run")).toBeEnabled();
+});
