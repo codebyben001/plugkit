@@ -133,8 +133,9 @@ export function packageName(input: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 50);
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
-    throw new Error("Plugin name must be a lowercase npm name");
+  // The generated SDK plugin also requires an initial ASCII letter.
+  if (!/^[a-z][a-z0-9-]*$/.test(slug)) {
+    throw new Error("Plugin name must begin with a lowercase ASCII letter after normalization");
   }
   return slug;
 }

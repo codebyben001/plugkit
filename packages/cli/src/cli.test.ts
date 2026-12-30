@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCreate } from "./create.js";
+import { packageName } from "./templates.js";
 import { startInspector } from "./inspect.js";
 import { INSPECTOR_SCRIPT } from "./inspector-page.js";
 
@@ -28,6 +29,30 @@ describe("create-plugkit", () => {
     expect(manifest.name).toBe("my-plugin");
     expect(manifest.dependencies["@plugkit/core"]).toMatch(/^file:/);
     await expect(runCreate([target])).rejects.toThrow(/not empty/);
+  });
+
+  it("rejects numeric-leading plugin names before creating or modifying a destination", async () => {
+    const parent = await mkdtemp(path.join(tmpdir(), "plugkit-"));
+    directories.push(parent);
+    await expect(
+      runCreate([path.join(parent, "missing-parent", "nested"), "--name", "123 Demo"]),
+    ).rejects.toThrow(/letter/);
+    await expect(runCreate([path.join(parent, "123-demo")])).rejects.toThrow(/letter/);
+    expect(await readdir(parent)).toEqual([]);
+
+    const existing = path.join(parent, "empty");
+    await mkdir(existing);
+    await expect(runCreate([existing, "--name", "000"])).rejects.toThrow(/letter/);
+    expect(await readdir(existing)).toEqual([]);
+  });
+
+  it("keeps ordinary plugin names and boundaries compatible with the generated SDK identity", () => {
+    expect(packageName("My Plugin")).toBe("my-plugin");
+    expect(packageName("A")).toBe("a");
+    expect(packageName("A".repeat(60))).toBe("a".repeat(50));
+    expect(packageName(" already-1 ")).toBe("already-1");
+    expect(() => packageName("123-demo")).toThrow(/letter/);
+    expect(() => packageName("___")).toThrow(/letter/);
   });
 
   it("rejects the filesystem root", async () => {
