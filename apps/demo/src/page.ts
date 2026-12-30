@@ -121,7 +121,7 @@ export function renderHome(): string {
     <section id="inspect">
       <h2>Your own result</h2>
       <p class="note">For an actual output, use the local Inspect job. Install from <a href="https://codebyben.dev/plugin">https://codebyben.dev/plugin</a>, then ask whether a supplied trace stayed in scope. Do not send that work to this demo. The skill never starts this repository, uploads your work here, or requires this checkout.</p>
-      <p class="note">New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it. Keep existing production MCP integrations on their own servers. This breaking demo contract needs owner review before any release.</p>
+      <p class="note">New installs use CodeByBen 2.0.0. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it. Keep existing production MCP integrations on their own servers.</p>
     </section>
     <section>
       <h2>What the framework does</h2>

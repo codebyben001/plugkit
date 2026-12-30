@@ -46,6 +46,7 @@ describe("demo worker", () => {
     expect(html).toContain("Install CodeByBen");
     expect(html).toContain("New installs use CodeByBen 2.0.0");
     expect(html).not.toContain("This page does not claim v2 is already live");
+    expect(html).not.toContain("needs owner review");
     expect(html).not.toContain("Install Inspect");
     expect(html).toContain('id="run" type="button" disabled');
     expect(html).toContain("The public input contract has changed");

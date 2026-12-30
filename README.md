@@ -10,7 +10,7 @@ TypeScript framework for MCP servers and AI plugins on Cloudflare Workers. A too
 
 Live demo: [https://plugkit.codebyben.dev](https://plugkit.codebyben.dev)
 
-The demo endpoint is [https://plugkit.codebyben.dev/mcp](https://plugkit.codebyben.dev/mcp). It is public and read-only. The public input contract has changed. The two tools accept named fixtures only: `classify_issue` requires `fixture` `cutover`, and `outline_markdown` requires `fixture` `guide`. GET on that endpoint returns 405. Nothing on that server writes to GitHub or to storage. This breaking demo contract needs owner review before any release. Keep existing production integrations on their own servers.
+The demo endpoint is [https://plugkit.codebyben.dev/mcp](https://plugkit.codebyben.dev/mcp). It is public and read-only. The public input contract has changed. The two tools accept named fixtures only: `classify_issue` requires `fixture` `cutover`, and `outline_markdown` requires `fixture` `guide`. GET on that endpoint returns 405. Nothing on that server writes to GitHub or to storage. Keep existing production integrations on their own servers.
 
 Keep these addresses reachable:
 
