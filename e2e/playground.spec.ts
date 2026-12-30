@@ -155,6 +155,76 @@ test("tools/list 429 keeps Run disabled and asks for a retry", async ({ page }) 
   await expect(page.locator("#example option")).toHaveCount(0);
 });
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test(`raw response is optional and resets for each fixture at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await waitReady(page);
+    const disclosure = page.locator("#raw-response");
+    const summary = page.getByText("Raw MCP response", { exact: true });
+    const output = page.locator("#output");
+    await expect(disclosure).toBeHidden();
+
+    for (const fixture of ["classify_issue", "outline_markdown"]) {
+      await page.selectOption("#example", fixture);
+      await expect(disclosure).toBeHidden();
+      await expect(output).toHaveText("");
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/mcp") &&
+          response.request().postDataJSON()?.method === "tools/call",
+      );
+      await page.locator("#run").click();
+      const response = await responsePromise;
+      const payload = await response.json();
+      await expect(page.locator("#kind")).not.toHaveText("");
+      await expect(disclosure).toBeVisible();
+      await expect(output).toBeHidden();
+      await expect(summary).toBeVisible();
+
+      await summary.focus();
+      await summary.press("Enter");
+      await expect(output).toBeVisible();
+      expect(await output.textContent()).toBe(JSON.stringify(payload, null, 2));
+      await summary.press("Space");
+      await expect(output).toBeHidden();
+      await summary.click();
+      await expect(output).toBeVisible();
+    }
+
+    await page.locator("#run").click();
+    await expect(page.locator("#status")).toContainText("HTTP 200");
+    await expect(disclosure).toBeVisible();
+    await expect(output).toBeHidden();
+  });
+}
+
+test("unformatted response remains readable without opening a disclosure", async ({ page }) => {
+  await waitReady(page);
+  await page.route("**/mcp", async (route) => {
+    if (mcpMethod(route) === "tools/call") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          result: { content: [{ type: "text", text: "Unformatted fixture result" }] },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.locator("#run").click();
+  await expect(page.locator("#output")).toBeVisible();
+  await expect(page.locator("#output")).toContainText("Unformatted fixture result");
+});
+
 test("tool isError is labelled separately from transport errors", async ({ page }) => {
   await waitReady(page);
   await page.route("**/mcp", async (route) => {
@@ -175,6 +245,7 @@ test("tool isError is labelled separately from transport errors", async ({ page 
   await page.locator("#run").click();
   await expect(page.locator("#status")).toContainText("Tool error: HTTP 200");
   await expect(page.locator("#status")).not.toContainText("Transport error");
+  await expect(page.locator("#output")).toBeVisible();
   await expect(page.locator("#output")).toContainText("fixture rejected");
   await expect(page.locator("#run")).toBeEnabled();
 });
@@ -200,6 +271,8 @@ test("transport 429 is labelled separately from tool errors", async ({ page }) =
   await expect(page.locator("#status")).toContainText("Transport error: HTTP 429");
   await expect(page.locator("#status")).toContainText("Rate limit exceeded");
   await expect(page.locator("#status")).not.toContainText("Tool error");
+  await expect(page.locator("#output")).toBeVisible();
+  await expect(page.locator("#output")).toContainText("Rate limit exceeded");
   await expect(page.locator("#run")).toBeEnabled();
 });
 
@@ -256,9 +329,13 @@ for (const outcome of ["success", "429", "network"] as const) {
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#run")).toBeEnabled();
     await expect.poll(() => consumedCalls(page)).toBe(1);
+    const currentRaw = await page.locator("#output").textContent();
+    await expect(page.locator("#output")).toBeHidden();
 
     release();
     await expect.poll(() => consumedCalls(page)).toBe(2);
+    expect(await page.locator("#output").textContent()).toBe(currentRaw);
+    await expect(page.locator("#output")).toBeHidden();
     await expect(page.locator("#kind")).toContainText("plugkit public demo");
     await expect(page.locator("#status")).toContainText("HTTP 200");
     await expect(page.locator("#status")).not.toContainText("Transport error");
@@ -435,5 +512,7 @@ test("non-JSON transport errors keep the HTTP status", async ({ page }) => {
   });
   await page.locator("#run").click();
   await expect(page.locator("#status")).toContainText("Transport error: HTTP 503");
+  await expect(page.locator("#raw-response")).toBeHidden();
+  await expect(page.locator("#output")).toHaveText("");
   await expect(page.locator("#run")).toBeEnabled();
 });

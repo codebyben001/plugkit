@@ -64,6 +64,8 @@ export function renderHome(): string {
     button:disabled { opacity: 0.55; cursor: wait; }
     #status { min-height: 1.2em; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
     #request, #kind, #reason, #output { white-space: pre-wrap; word-break: break-word; margin: 12px 0 0; }
+    #raw-response { margin-top: 12px; }
+    #raw-response summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--text); font-size: 14px; }
     footer { display: flex; justify-content: space-between; gap: 12px; padding: 36px 0 48px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 36px; }
     @media (max-width: 800px) {
       .grid { grid-template-columns: 1fr; }
@@ -110,7 +112,10 @@ export function renderHome(): string {
         <pre id="kind"></pre>
         <p class="note" id="reason-label">rationale</p>
         <pre id="reason"></pre>
-        <pre id="output"></pre>
+        <details id="raw-response" hidden>
+          <summary>Raw MCP response</summary>
+          <pre id="output"></pre>
+        </details>
       </div>
     </section>
     <section id="inspect">
@@ -198,6 +203,7 @@ const reasonView = document.querySelector("#reason");
 const kindLabel = document.querySelector("#kind-label");
 const reasonLabel = document.querySelector("#reason-label");
 const output = document.querySelector("#output");
+const rawResponse = document.querySelector("#raw-response");
 
 const examples = {
   classify_issue: { fixture: "cutover" },
@@ -269,6 +275,14 @@ function clearResults() {
   kindView.textContent = "";
   reasonView.textContent = "";
   output.textContent = "";
+  rawResponse.open = false;
+  rawResponse.hidden = true;
+}
+
+function showRaw(payload, open) {
+  output.textContent = JSON.stringify(payload, null, 2);
+  rawResponse.hidden = false;
+  rawResponse.open = open;
 }
 
 function setResultLabels() {
@@ -290,21 +304,22 @@ function showReturned(name, payload) {
   const result = payload && payload.result;
   if (!result || result.isError) {
     clearResults();
-    return;
+    return false;
   }
   const structured = result.structuredContent;
   if (name === "classify_issue" && structured && typeof structured.kind === "string" && Array.isArray(structured.rationale)) {
     kindView.textContent = structured.kind;
     reasonView.textContent = structured.rationale.join("\\n");
-    return;
+    return true;
   }
   if (name === "outline_markdown" && structured && Array.isArray(structured.headings)) {
     kindView.textContent = structured.headings
       .map((heading) => "depth: " + heading.depth + ", text: " + heading.text)
       .join("\\n");
-    return;
+    return true;
   }
   clearResults();
+  return false;
 }
 
 async function rpc(id, method, params, protocol) {
@@ -413,18 +428,18 @@ run.addEventListener("click", async () => {
       clearResults();
       const retry = result.status === 429 ? " Rate limit exceeded." : "";
       show("Transport error: HTTP " + result.status + " in " + result.ms + "ms." + retry);
-      if (result.payload) output.textContent = JSON.stringify(result.payload, null, 2);
+      if (result.payload) showRaw(result.payload, true);
       return;
     }
     if (result.payload.result && result.payload.result.isError) {
       clearResults();
       show("Tool error: HTTP " + result.status + " in " + result.ms + "ms.");
-      output.textContent = JSON.stringify(result.payload, null, 2);
+      showRaw(result.payload, true);
       return;
     }
     show("HTTP " + result.status + " in " + result.ms + "ms.");
-    showReturned(name, result.payload);
-    output.textContent = JSON.stringify(result.payload, null, 2);
+    const formatted = showReturned(name, result.payload);
+    showRaw(result.payload, !formatted);
   } catch (error) {
     if (id !== runId) return;
     clearResults();
