@@ -99,7 +99,19 @@ async function stubToolsList(page: Page, tools: unknown[]) {
 test("hero copy names CodeByBen 2.0.0 and the install link", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#status")).toHaveText("2 named fixtures ready");
-  await expect(page.locator(".lede")).toContainText("New installs use CodeByBen 2.0.0");
+  await expect(page.locator(".lede")).toContainText(
+    "Marketplace and portable installs use CodeByBen 2.0.0.",
+  );
+  await expect(page.locator(".lede")).toContainText(
+    "The install page also offers opt-in Review previews.",
+  );
+  await expect(page.locator("#inspect")).toContainText(
+    "Marketplace and portable installs use CodeByBen 2.0.0.",
+  );
+  await expect(page.locator("#inspect")).toContainText(
+    "The install page also offers opt-in Review previews.",
+  );
+  await expect(page.locator("main")).not.toContainText("New installs use CodeByBen 2.0.0");
   await expect(page.locator(".lede")).not.toContainText(
     "This page does not claim v2 is already live",
   );

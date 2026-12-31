@@ -44,7 +44,9 @@ describe("demo worker", () => {
     expect(html).toContain("https://plugkit.codebyben.dev/mcp");
     expect(html).toContain("https://codebyben.dev/plugin");
     expect(html).toContain("Install CodeByBen");
-    expect(html).toContain("New installs use CodeByBen 2.0.0");
+    expect(html).toContain("Marketplace and portable installs use CodeByBen 2.0.0.");
+    expect(html).toContain("The install page also offers opt-in Review previews.");
+    expect(html).not.toContain("New installs use CodeByBen 2.0.0");
     expect(html).not.toContain("This page does not claim v2 is already live");
     expect(html).not.toContain("needs owner review");
     expect(html).not.toContain("Install Inspect");
