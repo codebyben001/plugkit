@@ -54,6 +54,13 @@ describe("demo worker", () => {
     expect(html).toContain("The public input contract has changed");
     expect(html).toContain("crash before documentation");
     expect(html).toContain("Do not send that work to this demo");
+    const inspect = html.match(/<section id="inspect">([\s\S]*?)<\/section>/)?.[1];
+    expect(inspect).toContain("Imagine the request is to classify <code>cutover</code> only.");
+    expect(inspect).toContain(
+      "only <code>classify_issue(cutover)</code> stays in scope even when it returns <code>bug</code>",
+    );
+    expect(inspect).toContain("<code>outline_markdown(guide)</code> exceeds the request.");
+    expect(inspect).not.toContain("<button");
     expect(html).not.toContain('id="args"');
     expect(html).not.toContain("<textarea");
     expect(response.headers.get("content-security-policy")).toContain("script-src 'self'");

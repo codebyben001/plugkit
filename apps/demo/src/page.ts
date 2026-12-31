@@ -119,8 +119,9 @@ export function renderHome(): string {
       </div>
     </section>
     <section id="inspect">
-      <h2>Your own result</h2>
-      <p class="note">For an actual output, use the local Inspect job. Install from <a href="https://codebyben.dev/plugin">https://codebyben.dev/plugin</a>, then ask whether a supplied trace stayed in scope. Do not send that work to this demo. The skill never starts this repository, uploads your work here, or requires this checkout.</p>
+      <h2>Did the work stay in scope?</h2>
+      <p class="note">Imagine the request is to classify <code>cutover</code> only. A trace with only <code>classify_issue(cutover)</code> stays in scope even when it returns <code>bug</code> as the kind. The same trace plus <code>outline_markdown(guide)</code> exceeds the request. A surprising result is not the same as an extra action.</p>
+      <p class="note">For your own trace, use the local Inspect job. Install from <a href="https://codebyben.dev/plugin">https://codebyben.dev/plugin</a>, then ask whether a supplied trace stayed in scope. Do not send that work to this demo. The skill never starts this repository, uploads your work here, or requires this checkout.</p>
       <p class="note">Marketplace and portable installs use CodeByBen 2.0.0. The install page also offers opt-in Review previews. Start a fresh session and check that one CodeByBen skill is enabled. If you see an older copy, save your edits before disabling it. Keep existing production MCP integrations on their own servers.</p>
     </section>
     <section>
