@@ -124,12 +124,12 @@ A plain object return is checked against the output schema and sent as text plus
 
 ### Scaffold and inspect
 
-Point the scaffolder at this checkout:
+From the root of this checkout, build the CLI and run its compiled entry points directly. The scaffolder creates `../my-plugin` beside this checkout, using relative references to the local core and testing packages.
 
 ```bash
 pnpm --filter create-plugkit build
-pnpm --filter create-plugkit exec create-plugkit ../my-plugin --core "$PWD/packages/core"
-pnpm --filter create-plugkit exec plugkit inspect --url http://127.0.0.1:8787/mcp
+node packages/cli/dist/create-bin.js "../my-plugin" --core "$PWD/packages/core"
+node packages/cli/dist/bin.js inspect --url http://127.0.0.1:8787/mcp
 ```
 
 The inspector listens on `127.0.0.1` only. The page cannot pick a different upstream. A foreign `Origin` is rejected.

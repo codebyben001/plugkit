@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "node:http";
@@ -57,6 +57,68 @@ describe("create-plugkit", () => {
 
   it("rejects the filesystem root", async () => {
     await expect(runCreate(["/"])).rejects.toThrow(/root/);
+  });
+
+  it("rejects malformed or incomplete local --core manifests before creating any target", async () => {
+    const parent = await mkdtemp(path.join(tmpdir(), "plugkit-local-"));
+    directories.push(parent);
+    const core = path.join(parent, "checkout", "core");
+    const testing = path.join(parent, "checkout", "testing");
+    const output = path.join(parent, "not-created", "plugin");
+    const reject = async (corePath: string, pattern: RegExp) => {
+      await expect(runCreate([output, "--core", corePath])).rejects.toThrow(pattern);
+      await expect(readFile(path.join(output, "package.json"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      expect(await readdir(parent)).not.toContain("not-created");
+    };
+    await reject("", /--core/);
+    await reject(core, /@plugkit\/core/);
+    await mkdir(core, { recursive: true });
+    const coreManifest = path.join(core, "package.json");
+    await writeFile(coreManifest, "{invalid");
+    await reject(core, /@plugkit\/core/);
+    await writeFile(coreManifest, JSON.stringify({ name: "unrelated" }));
+    await reject(core, /@plugkit\/core/);
+    await writeFile(coreManifest, JSON.stringify({ name: "@plugkit/core" }));
+    await reject(core, /@plugkit\/testing/);
+    await mkdir(testing);
+    const testingManifest = path.join(testing, "package.json");
+    await writeFile(testingManifest, JSON.stringify({ version: "0.1.0" }));
+    await reject(core, /@plugkit\/testing/);
+    await writeFile(testingManifest, '{"name":"@plugkit/testing"');
+    await reject(core, /@plugkit\/testing/);
+    const existing = path.join(parent, "existing");
+    await mkdir(existing);
+    await writeFile(path.join(existing, "sentinel.txt"), "invented sentinel");
+    await expect(runCreate([existing, "--core", core])).rejects.toThrow();
+    expect(await readdir(existing)).toEqual(["sentinel.txt"]);
+    expect(await readFile(path.join(existing, "sentinel.txt"), "utf8")).toBe("invented sentinel");
+  });
+
+  it("retains relative local package references for valid explicit --core manifests", async () => {
+    const parent = await mkdtemp(path.join(tmpdir(), "plugkit-local-valid-"));
+    directories.push(parent);
+    const core = path.join(parent, "core");
+    const testing = path.join(parent, "testing");
+    await mkdir(core);
+    await mkdir(testing);
+    await writeFile(
+      path.join(core, "package.json"),
+      JSON.stringify({ name: "@plugkit/core", version: "0.1.0" }),
+    );
+    await writeFile(
+      path.join(testing, "package.json"),
+      JSON.stringify({ name: "@plugkit/testing", version: "0.1.0" }),
+    );
+    const target = path.join(parent, "plugin");
+    await runCreate([target, "--core", path.relative(process.cwd(), core)]);
+    const manifest = JSON.parse(await readFile(path.join(target, "package.json"), "utf8")) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(manifest.dependencies["@plugkit/core"]).toBe("file:../core");
+    expect(manifest.devDependencies["@plugkit/testing"]).toBe("file:../testing");
   });
 
   it("records registry versions when no local core path is given", async () => {
@@ -138,6 +200,33 @@ describe("inspector", () => {
       await inspector.close();
       await new Promise<void>((resolve, reject) =>
         upstream.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+  });
+
+  it("reports an occupied inspector port without crashing or disturbing the listener", async () => {
+    const occupied = createServer((_request, response) => response.end("existing listener"));
+    await new Promise<void>((resolve) => occupied.listen(0, "127.0.0.1", resolve));
+    const address = occupied.address();
+    if (!address || typeof address === "string") throw new Error("occupied port failed");
+    const target = "http://127.0.0.1:8787/mcp";
+    try {
+      await expect(startInspector({ url: target, port: address.port })).rejects.toThrow(
+        new RegExp(`port ${address.port} is already in use.*--port`, "i"),
+      );
+      expect(await (await fetch(`http://127.0.0.1:${address.port}`)).text()).toBe(
+        "existing listener",
+      );
+      const retry = await startInspector({ url: target });
+      try {
+        expect(retry.url).not.toBe(`http://127.0.0.1:${address.port}`);
+        expect((await fetch(retry.url)).status).toBe(200);
+      } finally {
+        await retry.close();
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        occupied.close((error) => (error ? reject(error) : resolve())),
       );
     }
   });
