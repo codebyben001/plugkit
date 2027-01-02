@@ -20,8 +20,20 @@ export async function startInspector(options: { url: string; port?: number }): P
       response.end("Inspector request failed");
     });
   });
-  await new Promise<void>((resolve) => {
-    server.listen(options.port ?? 0, "127.0.0.1", () => resolve());
+  const port = options.port ?? 0;
+  await new Promise<void>((resolve, reject) => {
+    const onError = (error: NodeJS.ErrnoException) => {
+      reject(
+        error.code === "EADDRINUSE"
+          ? new Error(`Inspector port ${port} is already in use; choose another --port.`)
+          : error,
+      );
+    };
+    server.once("error", onError);
+    server.listen(port, "127.0.0.1", () => {
+      server.removeListener("error", onError);
+      resolve();
+    });
   });
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Inspector failed to bind");
